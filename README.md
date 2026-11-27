@@ -1,6 +1,6 @@
 # Pier · 局域网协作台
 
-基于 [VulPoc-Platform](https://github.com/KaGty1/VulPoc-Platform) 二次开发的**局域网单机服务**：一个 `pier.exe` 起服务，同一网段成员用浏览器访问同一个地址，即可共享 Markdown 笔记、检索本地漏洞知识库、调用内嵌的 opencode Agent。
+基于 [VulPoc-Platform](https://github.com/KaGty1/VulPoc-Platform) 二次开发的**局域网单机服务**：一个 `pier.exe` 起服务，同一网段成员用浏览器访问同一个地址，即可共享 Markdown 笔记、检索本地漏洞知识库、调用内嵌的 opencode Agent
 
 > 全程**无需登录、无需数据库**。数据就是磁盘上的文件：笔记是 `.md`，会话与索引在数据目录下。**单文件分发**：前端、opencode harness、图标都已内嵌进 `pier.exe`。
 
