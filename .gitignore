@@ -1,0 +1,25 @@
+# 构建产物与运行时数据（体积大，不入库）
+/dist/
+/home/
+/data/
+*.log
+
+# 前端依赖与构建产物
+/frontend/node_modules/
+/frontend/dist/
+
+# 后端内嵌前端产物（构建时由 build.bat 生成）
+/backend/web/dist/
+
+# 内嵌 opencode 可执行文件（约 200MB，第三方二进制；构建前自行放置）
+/backend/embedded/opencode.exe
+
+# 其它二进制与临时文件
+*.exe
+*.test
+.gocache/
+*.tmp
+
+# 系统
+Thumbs.db
+.DS_Store
