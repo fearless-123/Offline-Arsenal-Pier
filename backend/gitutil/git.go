@@ -82,7 +82,7 @@ func Pull(dir string, timeout time.Duration) (string, error) {
 		}
 	}
 
-	cmd := exec.CommandContext(ctx, "git", "-c", "http.sslBackend=openssl", "-C", root, "pull", "--ff-only")
+	cmd := exec.CommandContext(ctx, "git", "-C", root, "pull", "--ff-only")
 	cmd.Dir = root
 	hideWindow(cmd)
 	var buf bytes.Buffer
@@ -94,18 +94,13 @@ func Pull(dir string, timeout time.Duration) (string, error) {
 	return buf.String(), nil
 }
 
-// Clone 把 url 浅克隆到 dest，返回输出；dest 已存在时返回错误。
+// Clone 把 url 浅克隆到 dest，返回输出。
+// 先克隆到临时目录，成功后替换 dest：克隆失败不会破坏已有数据，
+// 也避免了往已有目录里 clone 导致的 checkout 冲突。
 func Clone(url, dest string, timeout time.Duration) (string, error) {
 	url = strings.TrimSpace(url)
 	if url == "" {
 		return "", fmt.Errorf("仓库 URL 为空")
-	}
-	if _, err := os.Stat(dest); err == nil {
-		// 目标目录若已存在（空目录 / 残留 / 部分克隆），一律先删除，保证干净 clone，
-		// 避免 "Untracked working tree file ... would be overwritten" 这类 checkout 冲突。
-		if err := os.RemoveAll(dest); err != nil {
-			return "", fmt.Errorf("清理目标目录失败: %w", err)
-		}
 	}
 	if timeout <= 0 {
 		timeout = DefaultCloneTimeout
@@ -113,13 +108,31 @@ func Clone(url, dest string, timeout time.Duration) (string, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	defer cancel()
 
-	cmd := exec.CommandContext(ctx, "git", "-c", "http.sslBackend=openssl", "clone", "--depth", "1", url, dest)
+	tmp := dest + ".tmp"
+	if _, err := os.Stat(tmp); err == nil {
+		_ = os.RemoveAll(tmp)
+	}
+
+	cmd := exec.CommandContext(ctx, "git", "clone", "--depth", "1", url, tmp)
 	hideWindow(cmd)
 	var buf bytes.Buffer
 	cmd.Stdout = &buf
 	cmd.Stderr = &buf
 	if err := cmd.Run(); err != nil {
+		_ = os.RemoveAll(tmp)
 		return buf.String(), fmt.Errorf("git clone 失败: %w\n%s", err, buf.String())
+	}
+
+	// 成功后替换目标目录
+	if _, err := os.Stat(dest); err == nil {
+		if err := os.RemoveAll(dest); err != nil {
+			_ = os.RemoveAll(tmp)
+			return "", fmt.Errorf("清理旧目录失败: %w", err)
+		}
+	}
+	if err := os.Rename(tmp, dest); err != nil {
+		_ = os.RemoveAll(tmp)
+		return "", fmt.Errorf("移动克隆目录失败: %w", err)
 	}
 	return buf.String(), nil
 }
@@ -150,7 +163,7 @@ func SanitizeRepoName(url string) string {
 func gitOutput(dir string, args ...string) (string, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
-	full := append([]string{"-c", "http.sslBackend=openssl", "-C", dir}, args...)
+	full := append([]string{"-C", dir}, args...)
 	cmd := exec.CommandContext(ctx, "git", full...)
 	hideWindow(cmd)
 	out, err := cmd.Output()
