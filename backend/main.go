@@ -84,10 +84,11 @@ func main() {
 	agentHandler := handler.NewAgentHandler(agentManager, cfg)
 	reposHandler := handler.NewReposHandler(cfg, knowledge, dataDir)
 	assetHandler := handler.NewAssetHandler(filepath.Join(dataDir, "uploads"))
+	fileHandler := handler.NewFileHandler(filepath.Join(dataDir, "files"))
 
 	engine := gin.New()
 	engine.Use(gin.Logger(), gin.Recovery(), cors())
-	router.InitRouter(engine, entryHandler, noteHandler, systemHandler, agentHandler, reposHandler, assetHandler)
+	router.InitRouter(engine, entryHandler, noteHandler, systemHandler, agentHandler, reposHandler, assetHandler, fileHandler)
 	mcp.NewHandler(knowledge, noteStore).Register(engine)
 	registerFrontend(engine, cfg, app)
 
@@ -163,10 +164,8 @@ func bootstrapRepos(cfg *config.Store, dataDir, cwd string, kn *service.Knowledg
 	// 后台克隆缺失仓库，完成一个重建一次索引
 	for _, d := range defaults {
 		dest := filepath.Join(pocsDir, d.name)
-		if info, err := os.Stat(dest); err == nil && info.IsDir() {
-			if entries, _ := os.ReadDir(dest); len(entries) > 0 {
-				continue // 已有内容，跳过
-			}
+		if repoReady(dest) {
+			continue // 已完整克隆，跳过
 		}
 		r := d
 		go func() {
@@ -228,6 +227,15 @@ func executableDir() string {
 func isFile(path string) bool {
 	info, err := os.Stat(path)
 	return err == nil && !info.IsDir()
+}
+
+// repoReady 判断一个克隆目录是否已完整克隆且工作树已检出。
+// 部分克隆（checkout 失败）会让 git status 出现「删除/未跟踪」项，据此判为未完成。
+func repoReady(dest string) bool {
+	if !gitutil.IsRepo(dest) {
+		return false
+	}
+	return !gitutil.Dirty(dest)
 }
 
 // listDrives 枚举存在的盘符（C:\、D:\ …）。

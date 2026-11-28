@@ -75,6 +75,27 @@ export async function uploadAsset(file) {
   return response.data.data
 }
 
+export async function uploadExchangeFile(file) {
+  const form = new FormData()
+  form.append('file', file)
+  const response = await api.post('/files/upload', form, {
+    headers: { 'Content-Type': 'multipart/form-data' },
+  })
+  if (response?.data?.code !== 200) {
+    throw new Error(response?.data?.msg || '上传失败')
+  }
+  return response.data.data
+}
+
+export async function listExchangeFiles() {
+  return unwrap(await api.get('/files')) || []
+}
+
+export async function deleteExchangeFile(name) {
+  const response = await api.delete(`/files/${encodeURIComponent(name)}`)
+  return response?.data
+}
+
 /* ------------------------------ 系统与设置 ------------------------------ */
 
 export async function fetchSystemInfo() {

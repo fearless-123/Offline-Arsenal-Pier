@@ -92,7 +92,7 @@
 <script setup>
 import { computed, markRaw, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { Collection, Compass, Cpu, DataLine, Notebook, Setting } from '@element-plus/icons-vue'
+import { Collection, Compass, Cpu, DataLine, FolderOpened, Notebook, Setting } from '@element-plus/icons-vue'
 import { fetchSystemInfo } from './api'
 import { useIdentity } from './composables/useIdentity'
 import { formatNumber } from './utils/time'
@@ -109,6 +109,7 @@ const mainNav = [
   { path: '/knowledge', label: '知识库', icon: markRaw(Collection), match: ['knowledge', 'detail'] },
   { path: '/domain-guide', label: '域渗透指南', icon: markRaw(Compass), match: ['domain-guide'] },
   { path: '/agent', label: '内嵌 Agent', icon: markRaw(Cpu), match: ['agent'] },
+  { path: '/files', label: '文件交换', icon: markRaw(FolderOpened), match: ['files'] },
   { path: '/stats', label: '统计', icon: markRaw(DataLine), match: ['stats'] },
 ]
 
@@ -119,6 +120,7 @@ const pageTitle = computed(() => {
     detail: '知识库 · 详情',
     'domain-guide': '域渗透指南',
     agent: '内嵌 Agent',
+    files: '文件交换',
     stats: '统计',
     settings: '设置',
   }

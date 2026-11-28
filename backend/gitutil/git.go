@@ -100,15 +100,12 @@ func Clone(url, dest string, timeout time.Duration) (string, error) {
 	if url == "" {
 		return "", fmt.Errorf("仓库 URL 为空")
 	}
-	if info, err := os.Stat(dest); err == nil {
-		entries, readErr := os.ReadDir(dest)
-		if readErr == nil && len(entries) > 0 {
-			return "", fmt.Errorf("目标目录已存在且非空: %s", dest)
+	if _, err := os.Stat(dest); err == nil {
+		// 目标目录若已存在（空目录 / 残留 / 部分克隆），一律先删除，保证干净 clone，
+		// 避免 "Untracked working tree file ... would be overwritten" 这类 checkout 冲突。
+		if err := os.RemoveAll(dest); err != nil {
+			return "", fmt.Errorf("清理目标目录失败: %w", err)
 		}
-		if info != nil && !info.IsDir() {
-			return "", fmt.Errorf("目标路径不是目录: %s", dest)
-		}
-		// 空目录允许继续 clone（git clone 支持克隆进空目录）
 	}
 	if timeout <= 0 {
 		timeout = DefaultCloneTimeout

@@ -7,6 +7,7 @@ import Stats from '../views/Stats.vue'
 import DomainGuide from '../views/DomainGuide.vue'
 import Agent from '../views/Agent.vue'
 import Settings from '../views/Settings.vue'
+import Files from '../views/Files.vue'
 
 export default createRouter({
   history: createWebHistory(),
@@ -17,6 +18,7 @@ export default createRouter({
     { path: '/domain-guide', name: 'domain-guide', component: DomainGuide },
     { path: '/agent', name: 'agent', component: Agent },
     { path: '/stats', name: 'stats', component: Stats },
+    { path: '/files', name: 'files', component: Files },
     { path: '/settings', name: 'settings', component: Settings },
     { path: '/:pathMatch(.*)*', redirect: '/' },
   ],

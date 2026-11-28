@@ -7,7 +7,7 @@ import (
 )
 
 // InitRouter 注册 Pier 的全部 HTTP 路由。
-func InitRouter(engine *gin.Engine, entry *handler.EntryHandler, note *handler.NoteHandler, system *handler.SystemHandler, agentHandler *handler.AgentHandler, repos *handler.ReposHandler, asset *handler.AssetHandler) {
+func InitRouter(engine *gin.Engine, entry *handler.EntryHandler, note *handler.NoteHandler, system *handler.SystemHandler, agentHandler *handler.AgentHandler, repos *handler.ReposHandler, asset *handler.AssetHandler, files *handler.FileHandler) {
 	api := engine.Group("/api/v1")
 	{
 		// 知识库检索
@@ -38,6 +38,12 @@ func InitRouter(engine *gin.Engine, entry *handler.EntryHandler, note *handler.N
 		// 笔记图片上传与读取
 		api.POST("/assets/upload", asset.Upload)
 		api.GET("/assets/:name", asset.Get)
+
+		// 局域网文件交换
+		api.POST("/files/upload", files.Upload)
+		api.GET("/files", files.List)
+		api.GET("/files/:name", files.Download)
+		api.DELETE("/files/:name", files.Delete)
 
 		// 运行信息与知识库目录
 		api.GET("/system/info", system.Info)
