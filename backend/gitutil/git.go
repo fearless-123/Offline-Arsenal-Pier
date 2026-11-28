@@ -82,7 +82,7 @@ func Pull(dir string, timeout time.Duration) (string, error) {
 		}
 	}
 
-	cmd := exec.CommandContext(ctx, "git", "pull", "--ff-only")
+	cmd := exec.CommandContext(ctx, "git", "-c", "http.sslBackend=openssl", "-C", root, "pull", "--ff-only")
 	cmd.Dir = root
 	hideWindow(cmd)
 	var buf bytes.Buffer
@@ -113,7 +113,7 @@ func Clone(url, dest string, timeout time.Duration) (string, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	defer cancel()
 
-	cmd := exec.CommandContext(ctx, "git", "clone", "--depth", "1", url, dest)
+	cmd := exec.CommandContext(ctx, "git", "-c", "http.sslBackend=openssl", "clone", "--depth", "1", url, dest)
 	hideWindow(cmd)
 	var buf bytes.Buffer
 	cmd.Stdout = &buf
@@ -150,7 +150,7 @@ func SanitizeRepoName(url string) string {
 func gitOutput(dir string, args ...string) (string, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
-	full := append([]string{"-C", dir}, args...)
+	full := append([]string{"-c", "http.sslBackend=openssl", "-C", dir}, args...)
 	cmd := exec.CommandContext(ctx, "git", full...)
 	hideWindow(cmd)
 	out, err := cmd.Output()
