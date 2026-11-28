@@ -230,12 +230,19 @@ func isFile(path string) bool {
 }
 
 // repoReady 判断一个克隆目录是否已完整克隆且工作树已检出。
-// 部分克隆（checkout 失败）会让 git status 出现「删除/未跟踪」项，据此判为未完成。
+// 直接检查 dest 目录内的 .git 与内容，不用 git 命令（避免向上误判父仓库）。
 func repoReady(dest string) bool {
-	if !gitutil.IsRepo(dest) {
+	gitPath := filepath.Join(dest, ".git")
+	if info, err := os.Stat(gitPath); err != nil || !info.IsDir() {
 		return false
 	}
-	return !gitutil.Dirty(dest)
+	entries, _ := os.ReadDir(dest)
+	for _, e := range entries {
+		if e.Name() != ".git" {
+			return true
+		}
+	}
+	return false
 }
 
 // listDrives 枚举存在的盘符（C:\、D:\ …）。
