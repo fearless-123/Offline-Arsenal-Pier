@@ -92,7 +92,7 @@ func (h *FileHandler) List(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"code": 200, "data": out})
 }
 
-// Download 下载文件（防遍历）。
+// Download 下载文件（防遍历）；带 ?inline=1 时以内联方式返回，供 Web 预览。
 func (h *FileHandler) Download(c *gin.Context) {
 	name, ok := h.safeName(c.Param("name"))
 	if !ok {
@@ -106,6 +106,10 @@ func (h *FileHandler) Download(c *gin.Context) {
 	}
 	if info, err := os.Stat(full); err != nil || info.IsDir() {
 		c.JSON(http.StatusNotFound, gin.H{"code": 404, "msg": "文件不存在"})
+		return
+	}
+	if c.Query("inline") == "1" {
+		c.File(full)
 		return
 	}
 	c.FileAttachment(full, name)
