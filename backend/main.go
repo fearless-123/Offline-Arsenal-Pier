@@ -42,6 +42,9 @@ func main() {
 			log.Fatalf("初始化失败: %v", err)
 		}
 	}
+	if err := os.MkdirAll(workdir, 0o755); err != nil {
+		log.Fatalf("创建工作目录失败: %v", err)
+	}
 	if err := os.Chdir(workdir); err != nil {
 		log.Fatalf("切换到工作目录失败: %v", err)
 	}
@@ -117,6 +120,15 @@ func main() {
 func bootstrapRepos(cfg *config.Store, dataDir, cwd string, kn *service.KnowledgeService) {
 	pocsDir := filepath.Join(dataDir, "pocs")
 	_ = os.MkdirAll(pocsDir, 0o755)
+
+	// 确保「共享文档」目录存在，否则首次运行时来源注册会因目录缺失而失败，
+	// 导致知识库来源只剩一条、PoC 仓库也没被登记。
+	sharedDir := filepath.Join(cwd, "knowledge")
+	_ = os.MkdirAll(sharedDir, 0o755)
+	if entries, _ := os.ReadDir(sharedDir); len(entries) == 0 {
+		_ = os.WriteFile(filepath.Join(sharedDir, "README.md"),
+			[]byte("# 共享文档\n\n把团队共享的 Markdown / 资料文件放进这个目录，会被自动扫描进知识库。\n"), 0o644)
+	}
 
 	type repo struct{ name, url string }
 	defaults := []repo{
@@ -218,6 +230,33 @@ func isFile(path string) bool {
 	return err == nil && !info.IsDir()
 }
 
+// listDrives 枚举存在的盘符（C:\、D:\ …）。
+func listDrives() []string {
+	var drives []string
+	for c := 'A'; c <= 'Z'; c++ {
+		p := string(c) + ":\\"
+		if _, err := os.Stat(p); err == nil {
+			drives = append(drives, p)
+		}
+	}
+	return drives
+}
+
+// listSubdirs 返回给定目录下的子目录绝对路径。
+func listSubdirs(path string) ([]string, error) {
+	entries, err := os.ReadDir(path)
+	if err != nil {
+		return nil, err
+	}
+	dirs := make([]string, 0, len(entries))
+	for _, e := range entries {
+		if e.IsDir() {
+			dirs = append(dirs, filepath.Join(path, e.Name()))
+		}
+	}
+	return dirs, nil
+}
+
 // resolveWorkDir 决定本次运行的工作目录：环境变量 → 指针文件 → 就地安装 → 首次运行。
 func resolveWorkDir(exeDir string) string {
 	if v := strings.TrimSpace(os.Getenv("PIER_WORKDIR")); v != "" {
@@ -286,6 +325,30 @@ func runSetup(exeDir string) (string, error) {
 		c.JSON(http.StatusOK, gin.H{"code": 200, "msg": "已设置，正在初始化…"})
 		chosen <- p
 	})
+	engine.GET("/api/v1/setup/browse", func(c *gin.Context) {
+		path := strings.TrimSpace(c.Query("path"))
+		var dirs []gin.H
+		parent := ""
+		if path == "" {
+			for _, d := range listDrives() {
+				dirs = append(dirs, gin.H{"name": d, "path": d})
+			}
+		} else {
+			subs, err := listSubdirs(path)
+			if err != nil {
+				c.JSON(http.StatusBadRequest, gin.H{"code": 400, "msg": "无法读取该目录: " + err.Error()})
+				return
+			}
+			for _, d := range subs {
+				dirs = append(dirs, gin.H{"name": filepath.Base(d), "path": d})
+			}
+			parent = filepath.Dir(path)
+			if parent == path {
+				parent = ""
+			}
+		}
+		c.JSON(http.StatusOK, gin.H{"code": 200, "data": gin.H{"path": path, "parent": parent, "dirs": dirs}})
+	})
 
 	srv := &http.Server{Addr: ":" + port, Handler: engine}
 	go func() {
@@ -293,6 +356,13 @@ func runSetup(exeDir string) (string, error) {
 			errCh <- err
 		}
 	}()
+
+	log.Printf("=== Pier first-run setup ===")
+	log.Printf("Open this URL in your browser to choose the working directory:")
+	log.Printf("  Local: http://127.0.0.1:%s", port)
+	for _, item := range netutil.Addresses(port) {
+		log.Printf("  LAN:   %s", item.URL)
+	}
 
 	select {
 	case p := <-chosen:
@@ -310,7 +380,7 @@ const setupHTML = `<!doctype html>
 <style>
 :root{--bg:#f5f6f8;--card:#ffffff;--accent:#007acc;--fg:#1f2328;--muted:#6a737d;--line:#d0d7de}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font-family:"Segoe UI",system-ui,-apple-system,sans-serif;display:flex;align-items:center;justify-content:center;min-height:100vh;padding:24px}
-.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:32px;width:100%;max-width:560px;box-shadow:0 8px 30px rgba(0,0,0,.06)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:32px;width:100%;max-width:600px;box-shadow:0 8px 30px rgba(0,0,0,.06)}
 h1{font-size:22px;margin:0 0 8px;display:flex;align-items:center;gap:10px}
 .logo{width:30px;height:30px;border-radius:8px;background:var(--accent);display:inline-block;position:relative}
 .logo::after{content:"";position:absolute;left:7px;right:7px;top:16px;height:3px;background:#fff;border-radius:2px}
@@ -323,17 +393,58 @@ button{margin-top:16px;width:100%;padding:12px;border:0;border-radius:8px;backgr
 button:disabled{opacity:.6;cursor:default}
 #msg{margin-top:12px;font-size:13px;color:var(--muted);min-height:18px}
 .hint{font-size:12px;color:var(--muted);margin-top:6px}
+.row{display:flex;gap:8px}
+.row input{flex:1}
+#browse-btn{width:auto;margin-top:0;padding:12px 16px}
+.browser{margin-top:10px;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.bcrumb{padding:8px 12px;background:#f0f3f6;font-size:12px;color:var(--muted);border-bottom:1px solid var(--line);word-break:break-all}
+.blist{max-height:260px;overflow:auto}
+.dentry{padding:10px 14px;border-bottom:1px solid #eef1f4;cursor:pointer;font-size:14px;display:flex;align-items:center;gap:8px}
+.dentry:hover{background:#f0f7fd}
+.dentry::before{content:"📁";font-size:15px}
+.bactions{display:flex;gap:8px;padding:10px}
+.bactions button{width:auto;margin-top:0;padding:8px 14px;font-size:13px}
+.bactions .ghost{background:#fff;color:var(--fg);border:1px solid var(--line)}
 </style></head>
 <body><div class="card">
 <h1><span class="logo"></span>Pier 首次初始化</h1>
 <p>选择 Pier 的<b>工作目录</b>：以后笔记、知识库下载、配置、模型缓存等所有内容都会保存在这个目录里（pier.exe 可以放在任意位置）。</p>
 <label for="path">工作目录</label>
-<input id="path" placeholder="例如 D:\Pier  或  E:\我的资料\Pier" autocomplete="off">
+<div class="row">
+  <input id="path" placeholder="例如 D:\Pier  或  E:\我的资料\Pier" autocomplete="off">
+  <button type="button" id="browse-btn" onclick="openBrowser()">浏览…</button>
+</div>
+<div id="browser" class="browser" style="display:none">
+  <div id="bcrumb" class="bcrumb">我的电脑</div>
+  <div id="blist" class="blist"></div>
+  <div class="bactions">
+    <button type="button" onclick="upDir()">上级</button>
+    <button type="button" onclick="chooseDir()">选择此目录</button>
+    <button type="button" class="ghost" onclick="closeBrowser()">取消</button>
+  </div>
+</div>
 <div class="hint">可填不存在的路径，会自动创建。局域网访问：%s</div>
 <button id="btn" onclick="submit()">设置并启动</button>
 <div id="msg"></div>
 </div>
 <script>
+let curPath='',curParent='';
+async function openBrowser(){document.getElementById('browser').style.display='block';await loadDir('')}
+async function loadDir(path){
+  try{
+    const r=await fetch('/api/v1/setup/browse?path='+encodeURIComponent(path));
+    const j=await r.json();
+    if(j.code!==200){document.getElementById('bcrumb').textContent=j.msg||'读取失败';return}
+    curPath=j.data.path;curParent=j.data.parent;
+    document.getElementById('bcrumb').textContent=curPath||'我的电脑';
+    const list=document.getElementById('blist');list.innerHTML='';
+    if(!j.data.dirs||!j.data.dirs.length){list.innerHTML='<div class="dentry" style="cursor:default;color:#999;justify-content:center">（无子目录）</div>'}
+    for(const d of j.data.dirs){const el=document.createElement('div');el.className='dentry';el.textContent=d.name;el.onclick=()=>loadDir(d.path);list.appendChild(el)}
+  }catch(e){document.getElementById('bcrumb').textContent='读取失败：'+e}
+}
+function upDir(){if(curPath!==''){loadDir(curParent)}}
+function chooseDir(){if(curPath){document.getElementById('path').value=curPath}closeBrowser()}
+function closeBrowser(){document.getElementById('browser').style.display='none'}
 async function submit(){
   const path=document.getElementById('path').value.trim();
   if(!path){document.getElementById('msg').textContent='请输入目录路径';return}
